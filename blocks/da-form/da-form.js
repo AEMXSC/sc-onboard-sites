@@ -24,7 +24,7 @@ export function fieldsOf(block) {
 
 async function pageFor(site, path) {
   try {
-    const res = await fetch(`${WHERE}?site=${encodeURIComponent(site)}&path=${encodeURIComponent(path)}`);
+    const res = await fetch(`${WHERE}?site=${encodeURIComponent(site)}&path=${encodeURIComponent(path)}&only=1`);
     if (!res.ok) return null;
     const { url } = await res.json();
     return /^https:\/\/[a-z0-9.-]+\//.test(url ?? '') ? url : null;
@@ -63,5 +63,12 @@ export default async function decorate(block) {
   frame.className = 'da-form-app';
   frame.src = url;
   frame.title = fields.find(([name]) => name === 'title')?.[1] || path;
+  // the app's page shows the record alone and says how tall it is: the frame fits it
+  const from = new URL(url).origin;
+  window.addEventListener('message', (e) => {
+    if (e.origin !== from || e.source !== frame.contentWindow) return;
+    const h = e.data?.scRecordHeight;
+    if (Number.isFinite(h)) frame.style.height = `${Math.min(Math.max(h, 120), 4000)}px`;
+  });
   block.append(frame);
 }
