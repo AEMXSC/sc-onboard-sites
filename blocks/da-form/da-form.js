@@ -1,0 +1,65 @@
+/*
+ * A structured content record (Experience Workspace stores it as a da-form block). A record has no
+ * page of its own: its layout is the app that shows it. SC Onboard's front door says which of its
+ * pages shows this record; the layout view shows that page (preview tier, the record outlined).
+ * A record no page shows is laid out as its fields. The record's own rows stay in the block, hidden.
+ */
+const WHERE = 'https://sc-onboard-frontdoor.compass-xsc.workers.dev/.sc-frontdoor/where';
+
+/** org/site from an Edge Delivery host (main--<site>--<org>.aem.page, .aem.live, .ue.da.live). */
+export function siteOf(hostname) {
+  const [ref, site, rest] = hostname.split('--');
+  const org = rest?.split('.')[0];
+  const ok = (s) => /^[a-z0-9-]{1,63}$/.test(s ?? '');
+  return ok(ref) && ok(site) && ok(org) ? `${org}/${site}` : null;
+}
+
+/** The record's fields as [name, text] pairs, from the block's rows; the schema row is left out. */
+export function fieldsOf(block) {
+  return [...block.children]
+    .map((row) => [...row.children].map((cell) => cell.textContent.trim()))
+    .filter(([name, value]) => name && name !== 'x-schema-name' && value !== undefined)
+    .map(([name, value]) => [name, value]);
+}
+
+async function pageFor(site, path) {
+  try {
+    const res = await fetch(`${WHERE}?site=${encodeURIComponent(site)}&path=${encodeURIComponent(path)}`);
+    if (!res.ok) return null;
+    const { url } = await res.json();
+    return /^https:\/\/[a-z0-9.-]+\//.test(url ?? '') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function fieldList(fields) {
+  const dl = document.createElement('dl');
+  dl.className = 'da-form-fields';
+  fields.forEach(([name, value]) => {
+    const dt = document.createElement('dt');
+    dt.textContent = name;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    dl.append(dt, dd);
+  });
+  return dl;
+}
+
+export default async function decorate(block) {
+  const fields = fieldsOf(block);
+  [...block.children].forEach((row) => { row.hidden = true; });
+  const site = siteOf(window.location.hostname);
+  const path = window.location.pathname.replace(/\.html$/, '');
+  const url = site ? await pageFor(site, path) : null;
+  if (!url) {
+    block.append(fieldList(fields));
+    return;
+  }
+  const frame = document.createElement('iframe');
+  frame.className = 'da-form-app';
+  frame.src = url;
+  frame.title = fields.find(([name]) => name === 'title')?.[1] || path;
+  frame.loading = 'lazy';
+  block.append(frame);
+}
