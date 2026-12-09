@@ -49,6 +49,9 @@ function fieldList(fields) {
 export default async function decorate(block) {
   const fields = fieldsOf(block);
   [...block.children].forEach((row) => { row.hidden = true; });
+  // the page is the record: its other block (a table named after its type) holds the same values
+  const wrapper = block.closest('main > div > div') ?? block;
+  block.closest('main')?.querySelectorAll(':scope > div > div').forEach((el) => { if (el !== wrapper) el.hidden = true; });
   const site = siteOf(window.location.hostname);
   const path = window.location.pathname.replace(/\.html$/, '');
   const url = site ? await pageFor(site, path) : null;
@@ -60,6 +63,5 @@ export default async function decorate(block) {
   frame.className = 'da-form-app';
   frame.src = url;
   frame.title = fields.find(([name]) => name === 'title')?.[1] || path;
-  frame.loading = 'lazy';
   block.append(frame);
 }
