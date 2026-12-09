@@ -47,11 +47,13 @@ function fieldList(fields) {
 }
 
 export default async function decorate(block) {
-  const fields = fieldsOf(block);
+  const main = block.closest('main');
+  // the page is the record: its other block (a table named after its type) holds its values
+  const typed = [...(main?.querySelectorAll('.block:not(.da-form)') ?? [])].flatMap(fieldsOf);
+  const fields = typed.length ? typed : fieldsOf(block);
   [...block.children].forEach((row) => { row.hidden = true; });
-  // the page is the record: its other block (a table named after its type) holds the same values
   const wrapper = block.closest('main > div > div') ?? block;
-  block.closest('main')?.querySelectorAll(':scope > div > div').forEach((el) => { if (el !== wrapper) el.hidden = true; });
+  main?.querySelectorAll(':scope > div > div').forEach((el) => { if (el !== wrapper) el.hidden = true; });
   const site = siteOf(window.location.hostname);
   const path = window.location.pathname.replace(/\.html$/, '');
   const url = site ? await pageFor(site, path) : null;
@@ -70,5 +72,9 @@ export default async function decorate(block) {
     const h = e.data?.scRecordHeight;
     if (Number.isFinite(h)) frame.style.height = `${Math.min(Math.max(h, 120), 4000)}px`;
   });
+  // the record as it is now in the editor (saved, not yet previewed): the app shows these values
+  const values = Object.fromEntries(fields);
+  const send = () => frame.contentWindow?.postMessage({ scRecordValues: { path, values } }, from);
+  frame.addEventListener('load', () => { [0, 1500, 4500].forEach((ms) => setTimeout(send, ms)); });
   block.append(frame);
 }
